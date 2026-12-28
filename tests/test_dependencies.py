@@ -167,3 +167,32 @@ def test_guppy_http_error_is_reraised():
     with patch("pcdcutils.client.requests.post", return_value=resp):
         with pytest.raises(requests.HTTPError):
             guppy.graphql_query("query {}", {})
+
+
+# --- base_url normalization --------------------------------------------------
+
+@pytest.mark.parametrize("suffix", ["", "/", "//", "/\n"])
+@pytest.mark.parametrize("base", ["https://example.org", "https://example.org/portal"])
+def test_guppy_endpoints_ignore_trailing_slash(base, suffix):
+    guppy = GuppyManager(base + suffix)
+
+    assert guppy.graphql_endpoint == base + "/guppy/graphql/"
+    assert guppy.download_endpoint == base + "/guppy/download/"
+    assert guppy.data_version_endpoint == base + "/guppy/_data_version"
+
+
+@pytest.mark.parametrize("base_url", [None, ""])
+def test_guppy_requires_base_url(base_url):
+    with pytest.raises(ValueError):
+        GuppyManager(base_url)
+
+
+def test_fence_token_url_has_no_double_slash():
+    manager = FenceClientManager(
+        base_url="https://example.org/", client_id="id", client_secret="secret"
+    )
+    with patch("gen3.auth.requests.post", return_value=_token_response()) as post, \
+            patch("gen3.auth.decode_token", return_value={"exp": time.time() + 3600}):
+        manager.authenticate()
+
+    assert post.call_args[0][0].startswith("https://example.org/user/oauth2/token")
