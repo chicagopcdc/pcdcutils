@@ -64,7 +64,7 @@ def timeout(seconds=10, error_message=os.strerror(errno.ETIME)):
 class FenceClientManager(object):
 
     def __init__(self, base_url=None, client_id=None, client_secret=None, timeout=2):
-        self.base_url = base_url
+        self.base_url = base_url.strip().rstrip("/") if base_url else base_url
         self.client_id = client_id
         self.client_secret = client_secret
         self.timeout = timeout
@@ -123,7 +123,9 @@ class FenceClientManager(object):
 class GuppyManager(object):
 
     def __init__(self, base_url=None, timeout=10, access_token=None):
-        self.base_url = base_url
+        if not base_url:
+            raise ValueError("base_url is required")
+        self.base_url = base_url.strip().rstrip("/")
         # TODO check base_url is valid
         self.graphql_endpoint = self.base_url + "/guppy/graphql/"
         self.download_endpoint = self.base_url + "/guppy/download/"
