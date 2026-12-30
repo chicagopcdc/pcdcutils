@@ -281,3 +281,14 @@ def test_timeout_raises_on_slow_call():
         return "too slow"
     with pytest.raises(TimeoutError):
         slow()
+
+
+def test_timeout_hung_call_does_not_block_later_calls():
+    @timeout(0.5)
+    def call(delay):
+        time.sleep(delay)
+        return "ok"
+    with pytest.raises(TimeoutError):
+        call(3)
+    # The first call is still running in its own thread.
+    assert call(0) == "ok"

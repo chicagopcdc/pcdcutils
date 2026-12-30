@@ -32,22 +32,24 @@ def timeout(seconds=10, error_message=os.strerror(errno.ETIME)):
     This is a real tradeoff, not a bug -- see `multiprocessing` if you
     need to hard-kill a hung call, though the overhead is usually not
     worth it for this use case.
+
+    Each call gets its own worker. With one worker per decorated function,
+    a call that hangs keeps that worker busy, so every later call waits
+    behind it and times out even when the service has recovered.
     """
     def decorator(func):
-        # One executor per decorated function (not per call) to avoid
-        # thread-creation overhead on hot paths like get_auth_token().
-        executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
-
         @functools.wraps(func)
         def wrapper(*args, **kwargs):
+            executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
             future = executor.submit(func, *args, **kwargs)
             try:
                 return future.result(timeout=seconds)
             except concurrent.futures.TimeoutError:
                 # Does not stop the underlying thread (see docstring);
                 # it just stops waiting on it.
-                future.cancel()
                 raise TimeoutError(error_message)
+            finally:
+                executor.shutdown(wait=False)
 
         return wrapper
 
@@ -87,19 +89,24 @@ class FenceClientManager(object):
 
     # @timeout(30, os.strerror(errno.ETIMEDOUT))
     @timeout(2)
+    def _create_auth(self):
+        return Gen3Auth(
+            endpoint=self.base_url,
+            client_credentials=(self.client_id, self.client_secret),
+            client_scopes = self.scopes
+        )
+
     def authenticate(self, raise_exception=False):
         if self.is_valid():
             try:
-                self.auth = Gen3Auth(
-                    endpoint=self.base_url,
-                    client_credentials=(self.client_id, self.client_secret),
-                    client_scopes = self.scopes
-                )
+                # The timeout is raised here, so raise_exception decides
+                # whether a slow fence is an error for the caller.
+                self.auth = self._create_auth()
             except TimeoutError:
                 # TODO send notification to 
                 print(f"TIMEOUT: Connection with client_credential to {self.base_url}/user failed.")
                 if raise_exception:
-                    raise TimeoutError("aaaa")
+                    raise TimeoutError(f"Connection with client_credential to {self.base_url}/user timed out")
             except Gen3AuthError as err:
                 # TODO send notification to 
                 print(f"AUTH ERROR: {err}")

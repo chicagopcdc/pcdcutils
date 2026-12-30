@@ -124,6 +124,22 @@ def _ok(json_value=None, text=""):
     return resp
 
 
+def test_fence_client_manager_timeout_respects_raise_exception():
+    from pcdcutils.client import TimeoutError as PcdcTimeout
+
+    def slow_auth(*args, **kwargs):
+        time.sleep(3)
+
+    manager = FenceClientManager(
+        base_url="https://example.org", client_id="id", client_secret="secret"
+    )
+    with patch("pcdcutils.client.Gen3Auth", side_effect=slow_auth):
+        manager.authenticate()
+        assert not manager.is_authenticated()
+        with pytest.raises(PcdcTimeout):
+            manager.authenticate(raise_exception=True)
+
+
 def test_guppy_graphql_query_sends_auth_and_returns_json():
     guppy = GuppyManager("https://example.org", access_token="tok")
     with patch("pcdcutils.client.requests.post", return_value=_ok({"data": 1})) as post:
