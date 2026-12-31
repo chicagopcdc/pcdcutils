@@ -119,8 +119,12 @@ class SignatureManager(object):
     def verify_signature(self, payload='', headers=None):
         """
         Check if the signature header is valid
+
+        The signature is read from the headers whenever they are given, so one
+        manager can verify several requests. Without headers, the signature
+        already held (for example from sign()) is used.
         """
-        if not self.signature:
+        if headers is not None or not self.signature:
             self.get_signature(headers)
 
         if not self.key or not self.signature or not payload:
